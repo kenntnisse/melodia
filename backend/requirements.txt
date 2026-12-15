@@ -1,0 +1,6 @@
+# Python dependencies
+fastapi
+uvicorn
+librosa
+music21
+mido
