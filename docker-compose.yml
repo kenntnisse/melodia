@@ -16,11 +16,11 @@ services:
   backend:
     build: ./backend
     container_name: melodia_backend
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
     volumes:
       - ./backend:/app
     ports:
-      - "8000:8000"
+      - "8001:8001"
     environment:
       DATABASE_URL: postgresql://melodia_user:melodia_password@db:5432/melodia_db
     depends_on:

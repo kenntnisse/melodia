@@ -22,7 +22,7 @@ You can run this project locally on your machine or using Docker.
 
 #### Prerequisites
 *   **Python 3.9+**
-*   **Node.js 16+**
+*   **Yarn** (or npm)
 *   **PostgreSQL**
 
 #### 1. Database Setup
@@ -52,16 +52,16 @@ source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 # Install dependencies
 pip install -r requirements.txt
 
-# Start the server
-DATABASE_URL=postgresql://melodia_user:melodia_password@localhost:5432/melodia_db uvicorn app.main:app --reload
+# Start the server on port 8001
+DATABASE_URL=postgresql://melodia_user:melodia_password@localhost:5432/melodia_db uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
 ```
 
 #### 3. Frontend Setup
 Open a **new terminal** window:
 ```bash
 cd frontend
-npm install
-npm start
+yarn install
+yarn dev
 ```
 
 ---
@@ -74,14 +74,14 @@ If you have Docker installed, this is the easiest way to run the app.
     ```bash
     docker-compose up --build
     ```
-    This will automatically set up the PostgreSQL database and run the backend API.
+    This will automatically set up the PostgreSQL database and run the backend API on port 8001.
 
 2.  **Run Frontend**:
     Open a **new terminal** window:
     ```bash
     cd frontend
-    npm install
-    npm start
+    yarn install
+    yarn dev
     ```
 
 ---

@@ -14,7 +14,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:8000', // Backend URL
+        target: 'http://localhost:8001', // Backend URL (updated port)
         changeOrigin: true,
         // Don't rewrite the path - keep /api/upload as /api/upload
       }
