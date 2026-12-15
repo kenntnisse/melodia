@@ -1,0 +1,50 @@
+.App {
+  text-align: center;
+  margin-top: 50px;
+  font-family: Arial, sans-serif;
+}
+
+h1 {
+  color: #333;
+}
+
+.upload-section {
+  margin-top: 30px;
+  padding: 20px;
+  border: 2px dashed #ccc;
+  border-radius: 10px;
+  display: inline-block;
+}
+
+.upload-section h3 {
+  margin-top: 0;
+  color: #555;
+}
+
+input[type="file"] {
+  margin: 10px 0;
+}
+
+button {
+  background-color: #4CAF50;
+  color: white;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+button:hover {
+  background-color: #45a049;
+}
+
+button:disabled {
+  background-color: #cccccc;
+  cursor: not-allowed;
+}
+
+.status {
+  margin-top: 10px;
+  font-weight: bold;
+}

@@ -9,19 +9,97 @@ A search engine for melodies. Find songs based on sheet music images or direct n
 
 ## Tech Stack
 - **Backend**: Python (FastAPI), Music21, Librosa
-- **Frontend**: React.js
+- **Frontend**: React.js (Vite)
 - **Database**: PostgreSQL
 
+---
+
 ## Getting Started
-### Backend
+
+You can run this project locally on your machine or using Docker.
+
+### Option 1: Local Setup (No Docker)
+
+#### Prerequisites
+*   **Python 3.9+**
+*   **Node.js 16+**
+*   **PostgreSQL**
+
+#### 1. Database Setup
+First, ensure PostgreSQL is running and create the database:
+
 ```bash
-cd backend
-pip install -r requirements.txt
-uvicorn app.main:app --reload
+# Log in to psql (default user is usually 'postgres')
+psql -U postgres
+
+# Run these SQL commands inside the prompt:
+CREATE DATABASE melodia_db;
+CREATE USER melodia_user WITH PASSWORD 'melodia_password';
+GRANT ALL PRIVILEGES ON DATABASE melodia_db TO melodia_user;
+\q
 ```
 
-### Frontend
+#### 2. Backend Setup
+```bash
+cd backend
+
+# Create virtual environment
+python -m venv .venv
+
+# Activate it
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Start the server
+DATABASE_URL=postgresql://melodia_user:melodia_password@localhost:5432/melodia_db uvicorn app.main:app --reload
+```
+
+#### 3. Frontend Setup
+Open a **new terminal** window:
 ```bash
 cd frontend
+npm install
 npm start
+```
+
+---
+
+### Option 2: Docker Setup (Recommended)
+
+If you have Docker installed, this is the easiest way to run the app.
+
+1.  **Build and Start Services**:
+    ```bash
+    docker-compose up --build
+    ```
+    This will automatically set up the PostgreSQL database and run the backend API.
+
+2.  **Run Frontend**:
+    Open a **new terminal** window:
+    ```bash
+    cd frontend
+    npm install
+    npm start
+    ```
+
+---
+
+## Project Structure
+```text
+melodia/
+├── backend/          # Python FastAPI backend
+│   ├── app/
+│   │   ├── main.py   # Entry point
+│   │   ├── models.py # Database schemas
+│   │   └── database.py
+│   ├── scripts/      # Utility scripts (e.g., data ingestion)
+│   ├── requirements.txt
+│   └── Dockerfile
+├── frontend/         # React.js frontend
+│   ├── src/
+│   └── package.json
+├── docker-compose.yml
+└── README.md
 ```
