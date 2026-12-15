@@ -1,0 +1,203 @@
+.melody-editor {
+  margin-top: 30px;
+  padding: 20px;
+  border: 2px solid #4CAF50;
+  border-radius: 10px;
+  background-color: #f9f9f9;
+}
+
+.editor-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.editor-header h3 {
+  margin: 0;
+  color: #333;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.controls button {
+  background-color: #2196F3;
+  padding: 8px 15px;
+  border: none;
+  border-radius: 5px;
+  color: white;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.controls button:hover {
+  background-color: #1976D2;
+}
+
+.controls button:disabled {
+  background-color: #ccc;
+  cursor: not-allowed;
+}
+
+.instructions {
+  margin-left: 10px;
+  color: #666;
+  font-size: 13px;
+}
+
+/* View toggle buttons - inactive state */
+.view-toggle {
+  background-color: #2196F3;
+  padding: 8px 15px;
+  border: none;
+  border-radius: 5px;
+  color: white;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.view-toggle:hover {
+  background-color: #1976D2;
+}
+
+/* View toggle buttons - active state */
+.view-toggle.active {
+  background-color: #4CAF50 !important;
+}
+
+.view-toggle.active:hover {
+  background-color: #45a049 !important;
+}
+
+.piano-roll-view {
+  overflow-x: auto;
+}
+
+.piano-roll-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.time-headers {
+  display: flex;
+  align-items: center;
+  margin-bottom: 5px;
+}
+
+.time-header {
+  width: 30px;
+  text-align: center;
+  font-size: 10px;
+  color: #666;
+}
+
+.note-row {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.note-label {
+  width: 40px;
+  text-align: right;
+  padding-right: 8px;
+  font-size: 10px;
+  color: #333;
+  font-weight: bold;
+}
+
+.cell {
+  width: 30px;
+  height: 20px;
+  background-color: #e0e0e0;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background-color 0.1s;
+}
+
+.cell:hover {
+  background-color: #d0d0d0;
+}
+
+/* Active notes - longer notes will span multiple cells */
+.cell.active {
+  background-color: #4CAF50;
+}
+
+/* Make active cells connected when part of same note */
+.note-row .cell.active + .cell.active {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.note-row .cell.active:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.cell.playing {
+  background-color: #FF9800 !important;
+  transform: scale(1.1);
+  box-shadow: 0 0 10px rgba(255, 152, 0, 0.5);
+  z-index: 10;
+}
+
+.cell.resting {
+  background-color: #9E9E9E !important;
+  transform: scale(1.05);
+  box-shadow: 0 0 8px rgba(158, 158, 158, 0.4);
+  z-index: 10;
+}
+
+.cell.dragging {
+  background-color: #2196F3;
+  opacity: 0.7;
+}
+
+.sheet-music-view {
+  padding: 20px;
+  background-color: #fff;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+  margin-top: 10px;
+}
+
+.note-sequence-text {
+  font-family: monospace;
+  font-size: 14px;
+  word-break: break-all;
+  color: #333;
+}
+
+.help-text {
+  color: #666;
+  font-size: 12px;
+  margin-top: 10px;
+}
+
+.export-section {
+  margin-top: 15px;
+  text-align: left;
+}
+
+.export-section p {
+  margin: 0 0 5px 0;
+  color: #333;
+}
+
+.export-section input {
+  width: 100%;
+  padding: 8px;
+  font-size: 12px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  background-color: #fff;
+}
