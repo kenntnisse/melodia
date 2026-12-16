@@ -1,14 +1,15 @@
 """
 LLM Melody Analysis Service
 ----------------------------
-Sends melody data to an LLM for analysis of melodic tropes, musical devices,
-and similar song recommendations.
+Sends melody data to an LLM via LiteLLM for analysis of melodic tropes, 
+musical devices, and similar song recommendations.
 
-Requires OPENAI_API_KEY environment variable.
+Requires LITELLM_BASE_URL and LITELLM_API_KEY environment variables.
 """
 import os
 import logging
 from typing import List, Dict, Optional
+import requests
 
 logger = logging.getLogger(__name__)
 
@@ -50,31 +51,30 @@ def analyze_melody(
     model: str = "gpt-4o-mini",
 ) -> Dict:
     """
-    Send melody data to OpenAI for analysis.
+    Send melody data to LiteLLM for analysis.
     
     Args:
         notes: List of note dictionaries with 'pitch', 'time', 'velocity', 'duration'
         similar_songs: Optional list of similar songs from database search
-        model: OpenAI model to use
+        model: Model name to use (e.g., "gpt-4o-mini", "claude-3-haiku", etc.)
         
     Returns:
         Dict with 'analysis' (str) and 'model' (str) keys
     """
-    try:
-        from openai import OpenAI
-    except ImportError:
-        raise ImportError(
-            "openai package not installed. Run: pip install openai"
+    # Get LiteLLM configuration from environment
+    base_url = os.environ.get("LITELLM_BASE_URL")
+    api_key = os.environ.get("LITELLM_API_KEY")
+    
+    if not base_url:
+        raise ValueError(
+            "LITELLM_BASE_URL environment variable not set. "
+            "Example: http://localhost:8000/v1"
         )
     
-    api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         raise ValueError(
-            "OPENAI_API_KEY environment variable not set. "
-            "Get one from https://platform.openai.com/api-keys"
+            "LITELLM_API_KEY environment variable not set."
         )
-    
-    client = OpenAI(api_key=api_key)
     
     # Format notes for the LLM in a readable way
     notes_str = format_notes_for_llm(notes)
@@ -92,23 +92,40 @@ def analyze_melody(
     else:
         user_message += "\n\nPlease provide a complete melodic analysis of this melody."
     
-    # Call OpenAI API
-    response = client.chat.completions.create(
-        model=model,
-        messages=[
+    # Build the LiteLLM request
+    url = base_url.rstrip('/') + '/chat/completions'
+    
+    payload = {
+        "model": model,
+        "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_message},
         ],
-        temperature=0.7,
-        max_tokens=1000,
-    )
-    
-    analysis_text = response.choices[0].message.content
-    
-    return {
-        "analysis": analysis_text,
-        "model": model,
+        "temperature": 0.7,
+        "max_tokens": 1000,
     }
+    
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    
+    # Make the request to LiteLLM
+    try:
+        response = requests.post(url, json=payload, headers=headers, timeout=60)
+        response.raise_for_status()
+        data = response.json()
+        
+        # Extract the analysis text from the response
+        analysis_text = data['choices'][0]['message']['content']
+        
+        return {
+            "analysis": analysis_text,
+            "model": model,
+        }
+    except requests.exceptions.RequestException as e:
+        logger.error(f"LiteLLM request failed: {e}")
+        raise RuntimeError(f"Failed to get LLM response: {e}")
 
 
 def format_notes_for_llm(notes: List[Dict]) -> str:

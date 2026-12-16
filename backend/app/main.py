@@ -328,7 +328,7 @@ def analyze_melody_endpoint(
         notes: Comma-separated sequence of pitches and times
         threshold: Minimum similarity score for database matches
         top_k: Number of similar songs to find in database
-        llm_model: OpenAI model to use (default: gpt-4o-mini)
+        llm_model: Model name to use (e.g., "gpt-4o-mini", "claude-3-haiku")
         
     Returns:
         Dict with 'llm_analysis' (str), 'similar_songs' (list), and 'model' (str)
@@ -389,14 +389,14 @@ def analyze_melody_endpoint(
                 similar_songs=similar_songs if similar_songs else None,
                 model=llm_model,
             )
-        except (ValueError, ImportError) as e:
+        except ValueError as e:
             # LLM not configured - return database results only
             logger.warning(f"LLM analysis unavailable: {e}")
             return {
                 "llm_analysis": None,
                 "similar_songs": similar_songs,
                 "model": None,
-                "message": "LLM not configured. Set OPENAI_API_KEY to enable analysis."
+                "message": "LLM not configured. Set LITELLM_BASE_URL and LITELLM_API_KEY to enable analysis."
             }
 
         # Step 3: Return combined results
