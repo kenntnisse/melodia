@@ -237,3 +237,33 @@ def search_melodies_with_embedding(
 
     results.sort(key=lambda x: x[1], reverse=True)
     return results
+
+
+def rerank_candidates(
+    query_notes: List[Dict],
+    note_sequences: List[List[Dict]],
+    threshold: float = 0.7,
+) -> List[Tuple[int, float]]:
+    """
+    DTW reranking only. Used after candidate retrieval has already been done
+    by the database (pgvector HNSW index), so no embedding filter is applied here.
+
+    Args:
+        query_notes: Notes from the user's input.
+        note_sequences: Note sequences for the candidate songs.
+        threshold: Minimum DTW similarity to return.
+
+    Returns:
+        List of (candidate_index, DTW_similarity_score) tuples, sorted by similarity.
+    """
+    query_intervals = extract_intervals(query_notes)
+    results = []
+
+    for idx, seq in enumerate(note_sequences):
+        db_intervals = extract_intervals(seq)
+        sim = calculate_similarity(query_intervals, db_intervals)
+        if sim >= threshold:
+            results.append((idx, sim))
+
+    results.sort(key=lambda x: x[1], reverse=True)
+    return results
