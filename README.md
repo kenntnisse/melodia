@@ -108,9 +108,11 @@ yarn dev
 
 If you have Docker installed, this is the easiest way to run the app. The `pgvector/pgvector:pg15` image includes the pgvector extension pre-installed.
 
+> **Note**: Use `docker compose` (with space), not `docker-compose` (with hyphen). The newer Docker Compose V2 plugin works correctly, while the standalone V1 has compatibility issues.
+
 1.  **Build and Start Services**:
     ```bash
-    docker-compose up --build
+    docker compose up --build
     ```
 
 2.  **Initialise the database** (first time only):

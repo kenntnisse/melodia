@@ -16,8 +16,17 @@ import requests
 from dotenv import load_dotenv
 
 # Load environment variables from .env file in the backend directory
-env_path = Path(__file__).resolve().parent.parent / ".env"
-load_dotenv(dotenv_path=env_path)
+# Try multiple locations to support both local dev and Docker
+_env_locations = [
+    Path(__file__).resolve().parent.parent / ".env",  # backend/.env (local)
+    Path("/app/.env"),  # Docker container
+    Path(".env"),  # Current directory
+]
+
+for env_location in _env_locations:
+    if env_location.exists():
+        load_dotenv(dotenv_path=env_location)
+        break
 
 logger = logging.getLogger(__name__)
 
