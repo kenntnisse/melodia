@@ -53,7 +53,7 @@ source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
 # Start the server on port 8001
-DATABASE_URL=postgresql://melodia_user:melodia_password@localhost:5432/melodia_db uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
+DATABASE_URL=postgresql+psycopg2://melodia_user:melodia_password@localhost:5432/melodia_db uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
 ```
 
 #### 3. Frontend Setup
