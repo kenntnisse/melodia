@@ -12,6 +12,7 @@ from sqlalchemy import func
 from app.database import SessionLocal
 from app.models import Song, Melody
 from app.services.melody_search import rerank_candidates, embed_note_sequence
+from app.services.llm_analysis import analyze_melody
 import mido
 import uuid
 import os
@@ -25,7 +26,7 @@ logger = logging.getLogger(__name__)
 app = FastAPI(
     title="Melodia API",
     description="A search engine for melodies",
-    version="0.1.0"
+    version="0.2.0"
 )
 
 # Add CORS middleware to allow frontend to make requests
@@ -306,3 +307,107 @@ def search_melodies_endpoint(
     except Exception as e:
         logger.error(f"Search error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Search error: {str(e)}")
+
+
+@app.get("/api/search/analyze")
+def analyze_melody_endpoint(
+    notes: str = Query(..., description="Comma-separated notes in format 'pitch,time,pitch,time...'"),
+    threshold: float = Query(0.7, ge=0.0, le=1.0, description="Minimum similarity score (0.0-1.0)"),
+    top_k: int = Query(5, ge=1, le=20, description="Number of similar songs to find"),
+    llm_model: str = Query("gpt-4o-mini", description="LLM model to use for analysis")
+):
+    """
+    Analyze a melody using LLM + database search.
+    
+    This endpoint:
+      1. Searches the database for similar melodies (using pgvector + DTW)
+      2. Sends the melody and similar songs to an LLM for analysis
+      3. Returns both the database matches and LLM analysis
+    
+    Args:
+        notes: Comma-separated sequence of pitches and times
+        threshold: Minimum similarity score for database matches
+        top_k: Number of similar songs to find in database
+        llm_model: OpenAI model to use (default: gpt-4o-mini)
+        
+    Returns:
+        Dict with 'llm_analysis' (str), 'similar_songs' (list), and 'model' (str)
+    """
+    try:
+        # Parse the notes string
+        parts = [float(x) for x in notes.split(',')]
+        if len(parts) % 2 != 0:
+            raise HTTPException(status_code=400, detail="Notes must be in pairs of (pitch, time)")
+        
+        query_notes = []
+        for i in range(0, len(parts), 2):
+            query_notes.append({
+                'pitch': int(parts[i]),
+                'time': parts[i+1],
+                'velocity': 64
+            })
+        
+        if len(query_notes) < 3:
+            raise HTTPException(status_code=400, detail="Need at least 3 notes to search")
+        
+        # Step 1: Search database for similar melodies
+        db = SessionLocal()
+        try:
+            query_embedding = embed_note_sequence(query_notes)
+            
+            candidates = (
+                db.query(Melody)
+                .filter(Melody.embedding_vector.isnot(None))
+                .order_by(Melody.embedding_vector.cosine_distance(query_embedding))
+                .limit(top_k)
+                .all()
+            )
+
+            similar_songs = []
+            if candidates:
+                results = rerank_candidates(
+                    query_notes,
+                    [m.note_sequence for m in candidates],
+                    threshold=threshold,
+                )
+                
+                for idx, similarity in results:
+                    song = candidates[idx].song
+                    similar_songs.append({
+                        "song_id": song.id,
+                        "title": song.title,
+                        "artist": song.artist,
+                        "similarity": round(similarity, 3)
+                    })
+        finally:
+            db.close()
+
+        # Step 2: Send to LLM for analysis
+        try:
+            llm_result = analyze_melody(
+                notes=query_notes,
+                similar_songs=similar_songs if similar_songs else None,
+                model=llm_model,
+            )
+        except (ValueError, ImportError) as e:
+            # LLM not configured - return database results only
+            logger.warning(f"LLM analysis unavailable: {e}")
+            return {
+                "llm_analysis": None,
+                "similar_songs": similar_songs,
+                "model": None,
+                "message": "LLM not configured. Set OPENAI_API_KEY to enable analysis."
+            }
+
+        # Step 3: Return combined results
+        return {
+            "llm_analysis": llm_result["analysis"],
+            "similar_songs": similar_songs,
+            "model": llm_result["model"],
+        }
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Analysis error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Analysis error: {str(e)}")
