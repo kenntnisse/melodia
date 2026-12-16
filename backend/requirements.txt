@@ -9,3 +9,4 @@ librosa
 music21
 requests
 pgvector
+python-dotenv

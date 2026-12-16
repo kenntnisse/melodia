@@ -4,12 +4,20 @@ LLM Melody Analysis Service
 Sends melody data to an LLM via LiteLLM for analysis of melodic tropes, 
 musical devices, and similar song recommendations.
 
-Requires LITELLM_BASE_URL and LITELLM_API_KEY environment variables.
+Requires a .env file in the backend directory with:
+    LITELLM_BASE_URL=https://your-litellm-proxy-url
+    LITELLM_API_KEY=your-api-key
 """
 import os
 import logging
 from typing import List, Dict, Optional
+from pathlib import Path
 import requests
+from dotenv import load_dotenv
+
+# Load environment variables from .env file in the backend directory
+env_path = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=env_path)
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +69,7 @@ def analyze_melody(
     Returns:
         Dict with 'analysis' (str) and 'model' (str) keys
     """
-    # Get LiteLLM configuration from environment
+    # Get LiteLLM configuration from environment variables
     base_url = os.environ.get("LITELLM_BASE_URL")
     api_key = os.environ.get("LITELLM_API_KEY")
     
