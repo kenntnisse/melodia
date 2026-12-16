@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.database import SessionLocal
 from app.models import Song, Melody
-from app.services.melody_search import search_melodies_with_embedding, embed_note_sequence
+from app.services.melody_search import rerank_candidates, embed_note_sequence
 import mido
 import uuid
 import os
@@ -36,6 +36,64 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def extract_melody_from_midi(midi_path):
+    """
+    Extract melody from a MIDI file, calculating note durations.
+    
+    Args:
+        midi_path: Path to the MIDI file
+        
+    Returns:
+        List of note dictionaries with 'pitch', 'time', 'velocity', and 'duration' keys
+    """
+    mid = mido.MidiFile(midi_path)
+    
+    # Track active notes: pitch -> {'start_time': int, 'velocity': int}
+    active_notes = {}
+    notes = []
+    
+    for track in mid.tracks:
+        current_time = 0
+        
+        for msg in track:
+            current_time += msg.time
+            
+            if msg.type == 'note_on' and msg.velocity > 0:
+                # Start tracking this note
+                active_notes[msg.note] = {
+                    'start_time': current_time,
+                    'velocity': msg.velocity
+                }
+                
+            elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
+                # End of a note
+                pitch = msg.note
+                if pitch in active_notes:
+                    start_info = active_notes.pop(pitch)
+                    duration = current_time - start_info['start_time']
+                    
+                    notes.append({
+                        'pitch': pitch,
+                        'time': start_info['start_time'],
+                        'velocity': start_info['velocity'],
+                        'duration': max(duration, 1)  # Minimum duration of 1 tick
+                    })
+    
+    # Handle any notes that were never closed (end at file end)
+    for pitch, info in active_notes.items():
+        notes.append({
+            'pitch': pitch,
+            'time': info['start_time'],
+            'velocity': info['velocity'],
+            'duration': 480  # Default duration for unclosed notes
+        })
+    
+    # Sort by time to ensure proper ordering
+    notes.sort(key=lambda x: x['time'])
+    return notes
+
 
 @app.get("/")
 def read_root():
@@ -120,17 +178,7 @@ async def upload_midi(file: UploadFile = File(...)):
         with open(temp_path, 'wb') as f:
             f.write(content)
         
-        mid = mido.MidiFile(temp_path)
-        notes = []
-        
-        for track in mid.tracks:
-            for msg in track:
-                if msg.type == 'note_on' and msg.velocity > 0:
-                    notes.append({
-                        'pitch': msg.note,
-                        'time': msg.time,
-                        'velocity': msg.velocity
-                    })
+        notes = extract_melody_from_midi(temp_path)
         
         logger.info(f"Extracted {len(notes)} notes")
         
@@ -212,45 +260,43 @@ def search_melodies_endpoint(
         if len(query_notes) < 3:
             raise HTTPException(status_code=400, detail="Need at least 3 notes to search")
         
-        # Two-stage search using vector embeddings + DTW reranking
+        query_embedding = embed_note_sequence(query_notes)
+
         db = SessionLocal()
         try:
-            # Query all melodies with their embeddings and note sequences
-            melodies = db.query(Melody).all()
-            
-            if not melodies:
-                return {"results": [], "message": "No songs in database yet"}
-            
-            embeddings = [m.embedding_vector for m in melodies]
-            note_sequences = [m.note_sequence for m in melodies]
-            
-            # Filter out any melodies without embeddings (backfill may be incomplete)
-            valid_indices = [i for i, e in enumerate(embeddings) if e is not None]
-            if not valid_indices:
-                return {"results": [], "message": "No songs with embeddings yet. Run backfill script."}
-            
-            # Run two-stage search
-            results = search_melodies_with_embedding(
-                query_notes,
-                [embeddings[i] for i in valid_indices],
-                [note_sequences[i] for i in valid_indices],
-                threshold=threshold,
-                top_k=top_k
+            # Stage 1: let pgvector's HNSW index (vector_cosine_ops) return the
+            # top_k nearest melodies. Only these rows are loaded into Python.
+            candidates = (
+                db.query(Melody)
+                .filter(Melody.embedding_vector.isnot(None))
+                .order_by(Melody.embedding_vector.cosine_distance(query_embedding))
+                .limit(top_k)
+                .all()
             )
-            
-            # Map back to original indices and format results
+
+            if not candidates:
+                if db.query(Melody.id).first() is None:
+                    return {"results": [], "message": "No songs in database yet"}
+                return {"results": [], "message": "No songs with embeddings yet. Run backfill script."}
+
+            # Stage 2: DTW reranking on the candidates only
+            results = rerank_candidates(
+                query_notes,
+                [m.note_sequence for m in candidates],
+                threshold=threshold,
+            )
+
+            # Format results
             formatted_results = []
             for idx, similarity in results:
-                orig_idx = valid_indices[idx]
-                melody = melodies[orig_idx]
-                song = melody.song
+                song = candidates[idx].song
                 formatted_results.append({
                     "song_id": song.id,
                     "title": song.title,
                     "artist": song.artist,
                     "similarity": round(similarity, 3)
                 })
-            
+
             return {"results": formatted_results}
         finally:
             db.close()
