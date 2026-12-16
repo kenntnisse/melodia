@@ -1,30 +1,26 @@
-version: '3.8'
-
 services:
   db:
-    image: postgres:15-alpine
+    image: pgvector/pgvector:pg15
     container_name: melodia_db
     environment:
       POSTGRES_USER: melodia_user
       POSTGRES_PASSWORD: melodia_password
       POSTGRES_DB: melodia_db
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
   backend:
     build: ./backend
     container_name: melodia_backend
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
-    volumes:
-      - ./backend:/app
     ports:
       - "8001:8001"
     environment:
       DATABASE_URL: postgresql://melodia_user:melodia_password@db:5432/melodia_db
     depends_on:
-      - db
+      db:
+        condition: service_started
 
 volumes:
   postgres_data:

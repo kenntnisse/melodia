@@ -5,8 +5,7 @@
  * Supports wide pitch range and sustained notes.
  * Supports chords (multiple notes at the same time).
  * Click and drag to create notes of varying lengths.
- * Includes rests for empty time steps between notes.
- * Notes visually span their duration in the piano roll.
+ * Click on existing notes to delete them.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react'
@@ -23,6 +22,9 @@ function MelodyEditor({ onNotesChange }) {
   const [isDragging, setIsDragging] = useState(false)
   const dragStartRef = useRef(null)
   const dragEndRef = useRef(null)
+  
+  // Preview note shown during drag (not stored in the main notes array)
+  const [previewNote, setPreviewNote] = useState(null)
   
   // Configuration
   const startPitch = 36 // C2 (wider range)
@@ -78,27 +80,62 @@ function MelodyEditor({ onNotesChange }) {
   const playNote = (pitch, durationDivisions = 4) => {
     const ctx = getAudioContext()
     
-    // Calculate duration in seconds (300ms per division)
-    const durationSeconds = (durationDivisions / 4) * 0.5
+    // Calculate duration in seconds (150ms per quarter note - sped up)
+    const durationSeconds = (durationDivisions / 4) * 0.15
     
     const frequency = midiToFrequency(pitch)
     
-    const oscillator = ctx.createOscillator()
-    const gainNode = ctx.createGain()
+    // Create main oscillator with triangle wave for richer sound
+    const osc1 = ctx.createOscillator()
+    osc1.type = 'triangle'
+    osc1.frequency.setValueAtTime(frequency, ctx.currentTime)
     
-    oscillator.type = 'sine'
-    oscillator.frequency.setValueAtTime(frequency, ctx.currentTime)
+    // Create a second oscillator slightly detuned for warmth
+    const osc2 = ctx.createOscillator()
+    osc2.type = 'sine'
+    osc2.frequency.setValueAtTime(frequency * 1.002, ctx.currentTime) // Slight detune
     
-    // Envelope for smooth sound
-    gainNode.gain.setValueAtTime(0, ctx.currentTime)
-    gainNode.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.01)
-    gainNode.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + durationSeconds)
+    // Create gain nodes for each oscillator
+    const gain1 = ctx.createGain()
+    const gain2 = ctx.createGain()
+    const masterGain = ctx.createGain()
     
-    oscillator.connect(gainNode)
-    gainNode.connect(ctx.destination)
+    // Set volumes - triangle is brighter, sine adds warmth
+    gain1.gain.setValueAtTime(0.6, ctx.currentTime)
+    gain2.gain.setValueAtTime(0.4, ctx.currentTime)
     
-    oscillator.start(ctx.currentTime)
-    oscillator.stop(ctx.currentTime + durationSeconds)
+    // Envelope for better sustain: quick attack, long sustain, gentle fade out at end
+    const attackTime = 0.008
+    const sustainLevel = 0.7  // Higher sustain level
+    const decayTime = 0.05    // Short decay to sustain
+    const fadeOutStart = Math.max(0, durationSeconds - 0.1) // Fade out in last 100ms
+    
+    // Apply envelope to master gain
+    masterGain.gain.setValueAtTime(0, ctx.currentTime)
+    masterGain.gain.linearRampToValueAtTime(1, ctx.currentTime + attackTime)
+    masterGain.gain.linearRampToValueAtTime(0.85, ctx.currentTime + attackTime + decayTime) // Slight drop to sustain
+    
+    // Fade out at the end
+    if (durationSeconds > 0.1) {
+      masterGain.gain.setValueAtTime(0.85, fadeOutStart)
+      masterGain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + durationSeconds)
+    } else {
+      // For very short notes, just fade out immediately
+      masterGain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + durationSeconds)
+    }
+    
+    // Connect oscillators to their gain nodes
+    osc1.connect(gain1)
+    osc2.connect(gain2)
+    gain1.connect(masterGain)
+    gain2.connect(masterGain)
+    masterGain.connect(ctx.destination)
+    
+    // Start both oscillators
+    osc1.start(ctx.currentTime)
+    osc2.start(ctx.currentTime)
+    osc1.stop(ctx.currentTime + durationSeconds)
+    osc2.stop(ctx.currentTime + durationSeconds)
   }
   
   // Play multiple notes simultaneously (chord)
@@ -108,7 +145,7 @@ function MelodyEditor({ onNotesChange }) {
     })
   }
   
-  // Handle cell mousedown - start drag
+  // Handle cell mousedown - start drag or prepare for click
   const handleCellMouseDown = useCallback((pitch, time) => {
     setIsDragging(true)
     dragStartRef.current = { pitch, time }
@@ -130,21 +167,16 @@ function MelodyEditor({ onNotesChange }) {
     const endTime = Math.max(dragStartRef.current.time, time)
     const duration = (endTime - startTime + 1) * 4 // 4 divisions per cell
     
-    setNotes(prevNotes => {
-      // Add preview note with the STARTING row's pitch
-      // No overlap filtering - allow chords!
-      return [...prevNotes, { 
-        pitch: startPitch, 
-        time: startTime, 
-        duration,
-        isPreview: true 
-      }]
+    setPreviewNote({ 
+      pitch: startPitch, 
+      time: startTime, 
+      duration 
     })
   }, [isDragging])
   
-  // Handle mouseup - finalize the note
+  // Handle mouseup - create or delete note
   const handleMouseUp = useCallback(() => {
-    if (!isDragging || !dragStartRef.current || !dragEndRef.current) {
+    if (!dragStartRef.current || !dragEndRef.current) {
       setIsDragging(false)
       dragStartRef.current = null
       dragEndRef.current = null
@@ -155,29 +187,60 @@ function MelodyEditor({ onNotesChange }) {
     const startNote = dragStartRef.current
     const endNote = dragEndRef.current
     
-    const startTime = Math.min(startNote.time, endNote.time)
-    const endTime = Math.max(startNote.time, endNote.time)
-    const duration = (endTime - startTime + 1) * 4 // 4 divisions per cell
+    // Check if this was a simple click (no drag) or a drag operation
+    const isSimpleClick = startNote.pitch === endNote.pitch && startNote.time === endNote.time
     
-    console.log('Creating note:', { pitch: startNote.pitch, time: startTime, duration })
-    
-    // Create the new note without filtering overlaps - allow chords!
-    setNotes(prevNotes => {
-      return [...prevNotes, { 
+    if (isSimpleClick) {
+      // Simple click - check if there's already a note at this position
+      const clickedPitch = startNote.pitch
+      const clickedTime = startNote.time
+      
+      // Find any existing note at this cell
+      const existingNote = notes.find(n => 
+        n.pitch === clickedPitch && 
+        clickedTime >= n.time && 
+        clickedTime < n.time + (n.duration / 4)
+      )
+      
+      if (existingNote) {
+        // Delete the existing note
+        console.log('Deleting note:', existingNote)
+        setNotes(prevNotes => prevNotes.filter(n => n !== existingNote))
+      } else {
+        // Filter out any preview notes before creating a new real note
+        console.log('Creating single note:', { pitch: clickedPitch, time: clickedTime })
+        setNotes(prevNotes => [...prevNotes.filter(n => !n.isPreview), { 
+          pitch: clickedPitch, 
+          time: clickedTime, 
+          duration: 4 
+        }])
+      }
+    } else {
+      // Drag operation - create a sustained note
+      const startTime = Math.min(startNote.time, endNote.time)
+      const endTime = Math.max(startNote.time, endNote.time)
+      const duration = (endTime - startTime + 1) * 4 // 4 divisions per cell
+      
+      console.log('Creating sustained note:', { pitch: startNote.pitch, time: startTime, duration })
+      
+      // Filter out any preview notes before creating the real note
+      setNotes(prevNotes => [...prevNotes.filter(n => !n.isPreview), { 
         pitch: startNote.pitch, 
         time: startTime, 
         duration 
-      }]
-    })
+      }])
+    }
     
+    setPreviewNote(null)
     setIsDragging(false)
     dragStartRef.current = null
     dragEndRef.current = null
-  }, [isDragging])
+  }, [notes])
   
-  // Clear all notes
+  // Clear all notes and preview
   const handleClear = () => {
     setNotes([])
+    setPreviewNote(null)
   }
   
   // Play the melody with audio and visual feedback (including rests)
@@ -187,7 +250,15 @@ function MelodyEditor({ onNotesChange }) {
     setIsPlaying(true)
     playTimeoutsRef.current = []
     
-    const sortedNotes = [...notes].sort((a, b) => a.time - b.time)
+    // Filter out preview notes before playing
+    const realNotes = notes.filter(n => !n.isPreview)
+    
+    if (realNotes.length === 0) {
+      setIsPlaying(false)
+      return
+    }
+    
+    const sortedNotes = [...realNotes].sort((a, b) => a.time - b.time)
     const minTime = Math.min(...sortedNotes.map(n => n.time))
     const maxTime = Math.max(...sortedNotes.map(n => n.time))
     
@@ -224,9 +295,10 @@ function MelodyEditor({ onNotesChange }) {
         const newNotesToPlay = activeNotesAtTime.filter(note => !playedNotes.has(note))
         
         // Calculate duration based on longest active note
+        // Use same timing as audio: 150ms per quarter note - sped up
         const maxDuration = Math.max(...activeNotesAtTime.map(n => n.duration))
         const noteTimeSteps = maxDuration / 4
-        const durationMs = noteTimeSteps * 300
+        const durationMs = noteTimeSteps * 150
         
         // Play only the new notes (not sustained ones)
         if (newNotesToPlay.length > 0) {
@@ -244,7 +316,7 @@ function MelodyEditor({ onNotesChange }) {
           isRest: false
         })))
         
-        // Clear highlight after longest note duration
+        // Clear highlight after longest note duration (matches audio duration)
         const clearTimeoutId = setTimeout(() => {
           setPlayingNotes([])
         }, durationMs)
@@ -259,8 +331,8 @@ function MelodyEditor({ onNotesChange }) {
         const nextTimeoutId = setTimeout(playNext, durationMs)
         playTimeoutsRef.current.push(nextTimeoutId)
       } else {
-        // No notes are active - play a rest
-        const restMs = 300
+        // No notes are active - play a rest (150ms per quarter note to match audio)
+        const restMs = 150
         
         setPlayingNotes([])
         setPlayingNotes([{ pitch: null, time: currentLoopTime, isRest: true }])
@@ -305,7 +377,7 @@ function MelodyEditor({ onNotesChange }) {
   const getNoteAtCell = (pitch, time) => {
     // Find all notes that could cover this cell
     const candidateNotes = notes.filter(n => 
-      !n.isPreview && n.pitch === pitch && time >= n.time && time < n.time + (n.duration / 4)
+      n.pitch === pitch && time >= n.time && time < n.time + (n.duration / 4)
     )
     
     if (candidateNotes.length === 0) return null
@@ -346,6 +418,7 @@ function MelodyEditor({ onNotesChange }) {
       dragStartRef.current = null
       dragEndRef.current = null
     }
+    setPreviewNote(null)
   }, [isDragging])
   
   return (
@@ -360,7 +433,7 @@ function MelodyEditor({ onNotesChange }) {
           </button>
           
           <div className="instructions">
-            <small>Click and drag to create notes. Notes span their duration visually.</small>
+            <small>Click to create/delete notes. Click and drag to create sustained notes.</small>
           </div>
           
           <button 
@@ -405,6 +478,12 @@ function MelodyEditor({ onNotesChange }) {
                     const isRestingThisCell = isCellResting(time)
                     const isInDragSelection = isCellInDragSelection(pitch, time)
                     
+                    // Check if this cell matches the preview note
+                    const isPreviewCell = previewNote && 
+                      previewNote.pitch === pitch && 
+                      time >= previewNote.time && 
+                      time < previewNote.time + (previewNote.duration / 4)
+                    
                     // Determine cell class based on state
                     let cellClass = 'cell'
                     if (isPlayingThisCell) {
@@ -413,6 +492,8 @@ function MelodyEditor({ onNotesChange }) {
                       cellClass += ' resting'
                     } else if (noteAtCell) {
                       cellClass += ' active'
+                    } else if (isPreviewCell) {
+                      cellClass += ' preview'
                     }
                     
                     if (isInDragSelection) {
@@ -438,7 +519,7 @@ function MelodyEditor({ onNotesChange }) {
       
       {/* Sheet Music View */}
       {viewMode === 'sheet-music' && (
-        <SheetMusicView notes={notes.filter(n => !n.isPreview)} playingNotes={playingNotes} />
+        <SheetMusicView notes={notes} playingNotes={playingNotes} />
       )}
       
       {/* Export notes as text */}

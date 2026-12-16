@@ -4,6 +4,7 @@
  * Converts our internal note format to MusicXML for rendering with OSMD.
  * Supports chords (multiple notes at the same time step).
  * Includes rests for empty time steps between notes.
+ * Handles overlapping notes by merging sequential notes of the same pitch.
  */
 
 export function notesToMusicXML(notes) {
@@ -16,9 +17,31 @@ export function notesToMusicXML(notes) {
   const minTime = Math.min(...sortedNotes.map(n => n.time))
   const maxTime = Math.max(...sortedNotes.map(n => n.time))
   
-  // Group notes by time step to handle chords
-  const timeGroups = {}
+  // Group notes by pitch to handle overlaps within same pitch
+  const pitchGroups = {}
   sortedNotes.forEach(note => {
+    if (!pitchGroups[note.pitch]) {
+      pitchGroups[note.pitch] = []
+    }
+    pitchGroups[note.pitch].push(note)
+  })
+  
+  // Merge overlapping/sequential notes within each pitch group
+  const mergedNotesByPitch = {}
+  for (const pitch in pitchGroups) {
+    const notesAtPitch = pitchGroups[pitch].sort((a, b) => a.time - b.time)
+    mergedNotesByPitch[pitch] = mergeOverlappingNotes(notesAtPitch)
+  }
+  
+  // Flatten merged notes back to a list and re-group by time step
+  const allMergedNotes = []
+  for (const pitch in mergedNotesByPitch) {
+    allMergedNotes.push(...mergedNotesByPitch[pitch])
+  }
+  
+  // Re-group by time step after merging
+  const timeGroups = {}
+  allMergedNotes.forEach(note => {
     if (!timeGroups[note.time]) {
       timeGroups[note.time] = []
     }
@@ -93,6 +116,52 @@ export function notesToMusicXML(notes) {
 </score-partwise>`
   
   return xml
+}
+
+/**
+ * Merge overlapping notes within the same pitch group.
+ * Notes that overlap in time are merged into a single continuous note.
+ * Notes starting at the same time (chords) are kept separate.
+ */
+function mergeOverlappingNotes(notes) {
+  if (notes.length <= 1) return notes
+  
+  const merged = []
+  let currentNote = { ...notes[0] }
+  // Track the actual end time of the current merged note
+  let currentEndTime = currentNote.time + (currentNote.duration / 4)
+  
+  for (let i = 1; i < notes.length; i++) {
+    const newNote = notes[i]
+    const newEndTime = newNote.time + (newNote.duration / 4)
+    
+    // Check if the new note overlaps with or touches the current note
+    // Notes starting at the same time are chords - keep them separate
+    if (newNote.time === currentNote.time) {
+      // Same start time - this is a chord, keep both notes separate
+      merged.push(currentNote)
+      currentNote = { ...newNote }
+      currentEndTime = newEndTime
+    } else if (newNote.time < currentEndTime) {
+      // Overlapping - merge by extending duration
+      currentNote = {
+        ...currentNote,
+        duration: Math.round((newEndTime - currentNote.time) * 4)
+      }
+      // Update the tracked end time for future comparisons
+      currentEndTime = newEndTime
+    } else {
+      // No overlap - add current note and start new one
+      merged.push(currentNote)
+      currentNote = { ...newNote }
+      currentEndTime = newEndTime
+    }
+  }
+  
+  // Don't forget the last note
+  merged.push(currentNote)
+  
+  return merged
 }
 
 function getNoteStepAndAlter(pitch) {

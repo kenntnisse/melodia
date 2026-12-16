@@ -1,5 +1,5 @@
 # Use an official Python runtime as a parent image
-FROM python:3.9-slim
+FROM python:3.12-slim
 
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -11,23 +11,20 @@ RUN groupadd -r melodia && useradd -r -g melodia -m melodia
 # Set the working directory
 WORKDIR /app
 
-# Give the user ownership of their home directory and the app dir
-RUN chown -R melodia:melodia /home/melodia /app
+# Copy requirements first and install as root (before switching to melodia user)
+COPY --chown=root:root requirements.txt .
+
+# Install dependencies as root so they go to site-packages, not .local/
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Give the melodia user ownership of /app
+RUN chown -R melodia:melodia /app
 
 # Switch to the non-root user
 USER melodia
 
-# Copy requirements first
-COPY --chown=melodia:melodia requirements.txt .
-
-# Install dependencies into the user's local directory
-RUN pip install --no-cache-dir --user -r requirements.txt
-
-# Add the user bin directory to PATH so commands are found
-ENV PATH="/home/melodia/.local/bin:${PATH}"
-
 # Copy the rest of the application code
 COPY --chown=melodia:melodia . .
 
-# Run the application
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+# Run the application using python -m uvicorn
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]

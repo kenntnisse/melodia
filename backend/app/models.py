@@ -5,10 +5,11 @@ Defines the SQLAlchemy models for the 'songs' and 'melodies' tables.
 These models map directly to the database schema.
 """
 
-from sqlalchemy import Column, Integer, String, ForeignKey, LargeBinary, DateTime, JSON, ARRAY, Float
+from sqlalchemy import Column, Integer, String, ForeignKey, LargeBinary, DateTime, JSON
 from sqlalchemy.orm import relationship, declarative_base
 import uuid
 from datetime import datetime
+from pgvector.sqlalchemy import Vector
 
 # Base class for all models
 Base = declarative_base()
@@ -50,8 +51,9 @@ class Melody(Base):
     # Normalized note sequence for search (e.g., [{"pitch": 60, "duration": 1.0}])
     note_sequence = Column(JSON, nullable=False)
     
-    # Future: Vector embedding for AI similarity search
-    embedding_vector = Column(ARRAY(Float), nullable=True)
+    # Vector embedding for fast approximate nearest-neighbor search
+    # Dimension: 30 (interval histogram + aggregate stats)
+    embedding_vector = Column(Vector(30), nullable=True)
 
     # Relationship back to the song
     song = relationship("Song", back_populates="melody")

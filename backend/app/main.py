@@ -6,11 +6,12 @@ It defines the main application instance and all API endpoints.
 """
 
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.database import SessionLocal
 from app.models import Song, Melody
-from app.services.melody_search import search_melodies
+from app.services.melody_search import search_melodies_with_embedding, embed_note_sequence
 import mido
 import uuid
 import os
@@ -25,6 +26,15 @@ app = FastAPI(
     title="Melodia API",
     description="A search engine for melodies",
     version="0.1.0"
+)
+
+# Add CORS middleware to allow frontend to make requests
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # In production, replace with specific origins
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 @app.get("/")
@@ -101,6 +111,7 @@ async def upload_midi(file: UploadFile = File(...)):
         logger.warning(f"Invalid file type: {file.filename}")
         raise HTTPException(status_code=400, detail="Only .mid files are allowed")
     
+    temp_path = None  # Initialize before try block so finally can always reference it
     try:
         content = await file.read()
         logger.info(f"File size: {len(content)} bytes")
@@ -139,7 +150,8 @@ async def upload_midi(file: UploadFile = File(...)):
             melody = Melody(
                 song_id=song.id,
                 raw_midi_data=content,
-                note_sequence=notes
+                note_sequence=notes,
+                embedding_vector=embed_note_sequence(notes)
             )
             db.add(melody)
             db.commit()
@@ -159,20 +171,26 @@ async def upload_midi(file: UploadFile = File(...)):
         logger.error(f"Processing error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
     finally:
-        if os.path.exists(temp_path):
+        if temp_path is not None and os.path.exists(temp_path):
             os.remove(temp_path)
 
 @app.get("/api/search")
 def search_melodies_endpoint(
     notes: str = Query(..., description="Comma-separated notes in format 'pitch,time,pitch,time...'"),
-    threshold: float = Query(0.7, ge=0.0, le=1.0, description="Minimum similarity score (0.0-1.0)")
+    threshold: float = Query(0.7, ge=0.0, le=1.0, description="Minimum similarity score (0.0-1.0)"),
+    top_k: int = Query(50, ge=1, le=200, description="Number of candidates to rerank with DTW")
 ):
     """
     Search for matching melodies based on note input.
     
+    Uses a two-stage approach:
+      1. Vector candidate retrieval via pgvector HNSW index (fast, O(log n))
+      2. DTW reranking on top-K candidates (precise, only on subset)
+    
     Args:
         notes: Comma-separated sequence of pitches and times
         threshold: Minimum similarity score to return results
+        top_k: Number of vector candidates to rerank with DTW
         
     Returns:
         List of matching songs with similarity scores
@@ -194,24 +212,37 @@ def search_melodies_endpoint(
         if len(query_notes) < 3:
             raise HTTPException(status_code=400, detail="Need at least 3 notes to search")
         
-        # Get all melodies from database
+        # Two-stage search using vector embeddings + DTW reranking
         db = SessionLocal()
         try:
+            # Query all melodies with their embeddings and note sequences
             melodies = db.query(Melody).all()
             
             if not melodies:
                 return {"results": [], "message": "No songs in database yet"}
             
-            # Extract note sequences
-            db_note_sequences = [m.note_sequence for m in melodies]
+            embeddings = [m.embedding_vector for m in melodies]
+            note_sequences = [m.note_sequence for m in melodies]
             
-            # Search for matches
-            results = search_melodies(query_notes, db_note_sequences, threshold)
+            # Filter out any melodies without embeddings (backfill may be incomplete)
+            valid_indices = [i for i, e in enumerate(embeddings) if e is not None]
+            if not valid_indices:
+                return {"results": [], "message": "No songs with embeddings yet. Run backfill script."}
             
-            # Format results with song information
+            # Run two-stage search
+            results = search_melodies_with_embedding(
+                query_notes,
+                [embeddings[i] for i in valid_indices],
+                [note_sequences[i] for i in valid_indices],
+                threshold=threshold,
+                top_k=top_k
+            )
+            
+            # Map back to original indices and format results
             formatted_results = []
             for idx, similarity in results:
-                melody = melodies[idx]
+                orig_idx = valid_indices[idx]
+                melody = melodies[orig_idx]
                 song = melody.song
                 formatted_results.append({
                     "song_id": song.id,
