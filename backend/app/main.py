@@ -314,7 +314,7 @@ def analyze_melody_endpoint(
     notes: str = Query(..., description="Comma-separated notes in format 'pitch,time,pitch,time...'"),
     threshold: float = Query(0.7, ge=0.0, le=1.0, description="Minimum similarity score (0.0-1.0)"),
     top_k: int = Query(5, ge=1, le=20, description="Number of similar songs to find"),
-    llm_model: str = Query("gpt-4o-mini", description="LLM model to use for analysis")
+    llm_model: str = Query(None, description="LLM model to use for analysis (uses HARNESS_MODEL env var if not specified)")
 ):
     """
     Analyze a melody using LLM + database search.
@@ -328,7 +328,7 @@ def analyze_melody_endpoint(
         notes: Comma-separated sequence of pitches and times
         threshold: Minimum similarity score for database matches
         top_k: Number of similar songs to find in database
-        llm_model: Model name to use (e.g., "gpt-4o-mini", "claude-3-haiku")
+        llm_model: Model name to use (optional, uses HARNESS_MODEL env var if not specified)
         
     Returns:
         Dict with 'llm_analysis' (str), 'similar_songs' (list), and 'model' (str)

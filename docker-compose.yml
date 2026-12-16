@@ -16,6 +16,8 @@ services:
     container_name: melodia_backend
     ports:
       - "8001:8001"
+    env_file:
+      - ./backend/.env
     environment:
       DATABASE_URL: postgresql://melodia_user:melodia_password@db:5432/melodia_db
     depends_on:

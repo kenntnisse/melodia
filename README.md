@@ -89,6 +89,7 @@ python -m scripts.backfill_embeddings
 # Create a .env file with:
 #   LITELLM_BASE_URL=https://your-litellm-proxy-url
 #   LITELLM_API_KEY=your-api-key
+#   HARNESS_MODEL=model-name (e.g., external/haiku-5-5, defaults to gpt-4o-mini)
 
 # Start the server on port 8001
 DATABASE_URL=postgresql+psycopg2://melodia_user:melodia_password@localhost:5432/melodia_db uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
@@ -184,6 +185,7 @@ Create a `.env` file in the `backend/` directory with:
 ```bash
 LITELLM_BASE_URL=https://your-litellm-proxy-url
 LITELLM_API_KEY=your-api-key
+HARNESS_MODEL=model-name  # e.g., external/haiku-5-5 (defaults to gpt-4o-mini)
 ```
 
 Then use the `/api/search/analyze` endpoint with your melody notes.
@@ -206,7 +208,7 @@ Then use the `/api/search/analyze` endpoint with your melody notes.
 - `notes`: Comma-separated notes in format `pitch,time,pitch,time...` (required)
 - `threshold`: Minimum similarity score (0.0-1.0, default 0.7)
 - `top_k`: Number of similar songs to find (default 5)
-- `llm_model`: LLM model name (default: gpt-4o-mini)
+- `llm_model`: LLM model name (optional, uses HARNESS_MODEL env var if not specified)
 
 ---
 

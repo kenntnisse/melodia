@@ -7,6 +7,7 @@ musical devices, and similar song recommendations.
 Requires a .env file in the backend directory with:
     LITELLM_BASE_URL=https://your-litellm-proxy-url
     LITELLM_API_KEY=your-api-key
+    HARNESS_MODEL=model-name (optional, defaults to gpt-4o-mini)
 """
 import os
 import logging
@@ -65,7 +66,7 @@ Be concise but informative. Use proper music theory terminology."""
 def analyze_melody(
     notes: List[Dict],
     similar_songs: Optional[List[Dict]] = None,
-    model: str = "gpt-4o-mini",
+    model: Optional[str] = None,
 ) -> Dict:
     """
     Send melody data to LiteLLM for analysis.
@@ -73,7 +74,7 @@ def analyze_melody(
     Args:
         notes: List of note dictionaries with 'pitch', 'time', 'velocity', 'duration'
         similar_songs: Optional list of similar songs from database search
-        model: Model name to use (e.g., "gpt-4o-mini", "claude-3-haiku", etc.)
+        model: Model name to use (optional, uses HARNESS_MODEL env var or defaults to gpt-4o-mini)
         
     Returns:
         Dict with 'analysis' (str) and 'model' (str) keys
@@ -93,6 +94,10 @@ def analyze_melody(
             "LITELLM_API_KEY environment variable not set."
         )
     
+    # Use model from parameter, HARNESS_MODEL env var, or default
+    if model is None:
+        model = os.environ.get("HARNESS_MODEL", "gpt-4o-mini")
+    
     # Format notes for the LLM in a readable way
     notes_str = format_notes_for_llm(notes)
     
@@ -109,22 +114,26 @@ def analyze_melody(
     else:
         user_message += "\n\nPlease provide a complete melodic analysis of this melody."
     
-    # Build the LiteLLM request
-    url = base_url.rstrip('/') + '/chat/completions'
+    # Build the LiteLLM request URL (add /v1 prefix if not present)
+    base_url = base_url.rstrip('/')
+    if not base_url.endswith('/v1'):
+        base_url += '/v1'
+    url = f"{base_url}/chat/completions"
     
+    # Build payload - match harness format: only model, messages, tools
     payload = {
         "model": model,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_message},
         ],
-        "temperature": 0.7,
-        "max_tokens": 1000,
+        "tools": [],
     }
     
     headers = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {api_key}",
+        "User-Agent": "melodia/1.0",
     }
     
     # Make the request to LiteLLM
@@ -134,12 +143,26 @@ def analyze_melody(
         data = response.json()
         
         # Extract the analysis text from the response
-        analysis_text = data['choices'][0]['message']['content']
+        message = data['choices'][0]['message']
+        
+        # Handle both regular responses and reasoning models (like Claude)
+        analysis_text = message.get('content', '') or message.get('reasoning_content', '')
+        
+        if not analysis_text:
+            raise ValueError("No content found in LLM response")
         
         return {
             "analysis": analysis_text,
             "model": model,
         }
+    except requests.exceptions.HTTPError as e:
+        logger.error(f"LiteLLM HTTP error: {e}")
+        try:
+            error_body = response.text
+            logger.error(f"Response body: {error_body}")
+        except:
+            pass
+        raise RuntimeError(f"Failed to get LLM response: {e}")
     except requests.exceptions.RequestException as e:
         logger.error(f"LiteLLM request failed: {e}")
         raise RuntimeError(f"Failed to get LLM response: {e}")
