@@ -81,7 +81,7 @@ function MelodyEditor({ onNotesChange }) {
     const ctx = getAudioContext()
     
     // Calculate duration in seconds (150ms per quarter note - sped up)
-    const durationSeconds = (durationDivisions / 4) * 0.15
+    const durationSeconds = (durationDivisions / 4) * 0.08
     
     const frequency = midiToFrequency(pitch)
     
@@ -104,23 +104,26 @@ function MelodyEditor({ onNotesChange }) {
     gain1.gain.setValueAtTime(0.6, ctx.currentTime)
     gain2.gain.setValueAtTime(0.4, ctx.currentTime)
     
-    // Envelope for better sustain: quick attack, long sustain, gentle fade out at end
+    // Envelope: quick attack, decay to sustain level, hold, then fade out
     const attackTime = 0.008
-    const sustainLevel = 0.7  // Higher sustain level
-    const decayTime = 0.05    // Short decay to sustain
-    const fadeOutStart = Math.max(0, durationSeconds - 0.1) // Fade out in last 100ms
+    const decayTime = 0.05
+    const sustainLevel = 0.95  // Higher sustain so notes feel held
+    const releaseTime = 0.1     // Fade out over last 100ms
+    
+    // Ensure fade out doesn't start before decay completes
+    const fadeOutStart = Math.max(attackTime + decayTime, durationSeconds - releaseTime)
     
     // Apply envelope to master gain
     masterGain.gain.setValueAtTime(0, ctx.currentTime)
     masterGain.gain.linearRampToValueAtTime(1, ctx.currentTime + attackTime)
-    masterGain.gain.linearRampToValueAtTime(0.85, ctx.currentTime + attackTime + decayTime) // Slight drop to sustain
+    masterGain.gain.linearRampToValueAtTime(sustainLevel, ctx.currentTime + attackTime + decayTime)
     
-    // Fade out at the end
-    if (durationSeconds > 0.1) {
-      masterGain.gain.setValueAtTime(0.85, fadeOutStart)
-      masterGain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + durationSeconds)
+    // Hold at sustain level, then gentle linear fade out in the last 200ms
+    if (durationSeconds > attackTime + decayTime) {
+      masterGain.gain.setValueAtTime(sustainLevel, fadeOutStart)
+      masterGain.gain.linearRampToValueAtTime(0.3, ctx.currentTime + durationSeconds)
     } else {
-      // For very short notes, just fade out immediately
+      // For very short notes, quick but smooth fade out
       masterGain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + durationSeconds)
     }
     
@@ -298,7 +301,7 @@ function MelodyEditor({ onNotesChange }) {
         // Use same timing as audio: 150ms per quarter note - sped up
         const maxDuration = Math.max(...activeNotesAtTime.map(n => n.duration))
         const noteTimeSteps = maxDuration / 4
-        const durationMs = noteTimeSteps * 150
+        const durationMs = noteTimeSteps * 80
         
         // Play only the new notes (not sustained ones)
         if (newNotesToPlay.length > 0) {
@@ -332,7 +335,7 @@ function MelodyEditor({ onNotesChange }) {
         playTimeoutsRef.current.push(nextTimeoutId)
       } else {
         // No notes are active - play a rest (150ms per quarter note to match audio)
-        const restMs = 150
+        const restMs = 80
         
         setPlayingNotes([])
         setPlayingNotes([{ pitch: null, time: currentLoopTime, isRest: true }])
