@@ -21,6 +21,9 @@ function App() {
   const [searchResults, setSearchResults] = useState([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [currentNotes, setCurrentNotes] = useState([])
+  const [llmAnalysis, setLlmAnalysis] = useState(null)
+  const [llmModel, setLlmModel] = useState(null)
+  const [searchMessage, setSearchMessage] = useState('')
   
   // Text search state
   const [textSearchQuery, setTextSearchQuery] = useState('')
@@ -103,23 +106,40 @@ function App() {
     
     setSearchLoading(true)
     setSearchResults([])
+    setLlmAnalysis(null)
+    setLlmModel(null)
+    setSearchMessage('')
     
     // Convert notes to string format: pitch,time,pitch,time...
     const notesString = currentNotes.map(n => `${n.pitch},${n.time}`).join(',')
     
     try {
-      const response = await fetch(`/api/search?notes=${encodeURIComponent(notesString)}`)
+      // Use the analyze endpoint which returns both search results AND LLM analysis
+      const response = await fetch(`/api/search/analyze?notes=${encodeURIComponent(notesString)}`)
       
       if (response.ok) {
         const data = await response.json()
-        setSearchResults(data.results || [])
+        
+        // Set search results
+        setSearchResults(data.similar_songs || [])
+        
+        // Set LLM analysis if available
+        if (data.llm_analysis) {
+          setLlmAnalysis(data.llm_analysis)
+          setLlmModel(data.model)
+        } else {
+          // LLM not configured - show message
+          setSearchMessage(data.message || 'LLM analysis unavailable. Configure LITELLM_BASE_URL and LITELLM_API_KEY to enable.')
+        }
       } else {
         const error = await response.json()
         setSearchResults([])
+        setLlmAnalysis(null)
         alert(`Search Error: ${error.detail}`)
       }
     } catch (err) {
       setSearchResults([])
+      setLlmAnalysis(null)
       alert(`Network Error: ${err.message}`)
     } finally {
       setSearchLoading(false)
@@ -149,6 +169,30 @@ function App() {
     } finally {
       setTextSearchLoading(false)
     }
+  }
+
+  // Format LLM analysis text into sections
+  const formatAnalysis = (text) => {
+    if (!text) return null
+    
+    // Split by common section headers
+    const sections = text.split(/(?=##|\*\*.*\*\*)/).filter(s => s.trim())
+    
+    return sections.map((section, index) => {
+      // Check if this is a header line
+      const headerMatch = section.match(/^\*\*(.+?)\*\*/m)
+      const header = headerMatch ? headerMatch[1] : null
+      
+      // Get content after header
+      const content = header ? section.replace(headerMatch[0], '').trim() : section.trim()
+      
+      return (
+        <div key={index} className="analysis-section">
+          {header && <h4>{header}</h4>}
+          <div className="analysis-content">{content}</div>
+        </div>
+      )
+    })
   }
 
   return (
@@ -209,6 +253,22 @@ function App() {
         <button onClick={handleMelodySearch} disabled={searchLoading || currentNotes.length === 0}>
           {searchLoading ? 'Searching...' : 'Search Melody'}
         </button>
+        
+        {/* LLM Analysis - shown when available */}
+        {llmAnalysis && (
+          <div className="analysis-section">
+            <h3>🎼 Melodic Analysis</h3>
+            {llmModel && <p className="model-used">Powered by: {llmModel}</p>}
+            {formatAnalysis(llmAnalysis)}
+          </div>
+        )}
+        
+        {/* Search message (e.g., LLM not configured) */}
+        {searchMessage && (
+          <div className="search-message info">
+            <p>{searchMessage}</p>
+          </div>
+        )}
         
         {/* Results */}
         {searchResults.length > 0 && (

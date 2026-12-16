@@ -115,3 +115,62 @@ button:disabled {
   margin-left: auto;
   margin-right: auto;
 }
+
+/* LLM Analysis Section Styles */
+.analysis-section {
+  margin-top: 30px;
+  padding: 25px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 15px;
+  text-align: left;
+  color: white;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+}
+
+.analysis-section h3 {
+  margin-top: 0;
+  color: white;
+  font-size: 1.5em;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.3);
+  padding-bottom: 10px;
+}
+
+.analysis-section h4 {
+  color: #ffd700;
+  margin-top: 20px;
+  margin-bottom: 10px;
+  font-size: 1.2em;
+}
+
+.model-used {
+  font-size: 0.9em;
+  opacity: 0.8;
+  margin-top: -10px;
+  margin-bottom: 15px;
+}
+
+.analysis-content {
+  line-height: 1.6;
+  white-space: pre-wrap;
+  font-family: 'Georgia', serif;
+}
+
+/* Search message styles */
+.search-message {
+  margin-top: 20px;
+  padding: 15px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.search-message.info {
+  background-color: #fff3cd;
+  border: 1px solid #ffc107;
+  color: #856404;
+}
+
+.search-message.error {
+  background-color: #f8d7da;
+  border: 1px solid #f5c6cb;
+  color: #721c24;
+}
