@@ -12,7 +12,8 @@ from app.models import Base
 
 # Get database URL from environment variable (provided by docker-compose or .env)
 # Default is local PostgreSQL setup for development
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://melodia_user:melodia_password@localhost:5432/melodia_db")
+# Note: +psycopg2 is required because only psycopg2-binary is installed, not psycopg3.
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+psycopg2://melodia_user:melodia_password@localhost:5432/melodia_db")
 
 # Create the database engine
 engine = create_engine(DATABASE_URL)
